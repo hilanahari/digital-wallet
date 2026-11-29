@@ -12,6 +12,29 @@ class WalletService:
         self.accounts = AccountRepository(conn)
         self.transactions = TransactionRepository(conn)
 
+    def open_account(self, owner):
+        account = self.accounts.create(owner)
+        self.conn.commit()
+        return account
+
+    def get_account(self, account_id):
+        account = self.accounts.get(account_id)
+        if account is None:
+            raise AccountNotFoundError("Account not found")
+        return account
+
+    def deposit(self, account_id, amount):
+        try:
+            self.get_account(account_id)
+            self.accounts.change_balance(account_id, amount)
+            self.conn.commit()
+
+        except Exception:
+            self.conn.rollback()
+            raise
+
+        return self.accounts.get(account_id)
+
     def transfer(self, from_id, to_id, amount):
         try:
             if from_id == to_id:

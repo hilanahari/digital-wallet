@@ -51,50 +51,35 @@ def health_check():
 @app.post("/accounts", status_code=201)
 def create_account(data: AccountCreate):
     conn = get_connection()
-    cur = conn.execute("INSERT INTO accounts (owner) VALUES (?)", (data.owner,))
-    conn.commit()
-    row = conn.execute(
-        "SELECT id, owner, balance FROM accounts WHERE id = ?", (cur.lastrowid,)
-    ).fetchone()
-    conn.close()
-    return dict(row)
+    service = WalletService(conn)
+    try:
+        return service.open_account(data.owner)
+    finally:
+        conn.close()
 
 
 @app.get("/accounts/{account_id}")
 def get_account(account_id: int):
     conn = get_connection()
-    row = conn.execute(
-        "SELECT id, owner, balance FROM accounts where id = ?", (account_id,)
-    ).fetchone()
-    conn.close()
-    if row is None:
-        raise HTTPException(status_code=404, detail="Account not found")
+    service = WalletService(conn)
 
-    return dict(row)
+    try:
+        return service.get_account(account_id)
+
+    finally:
+        conn.close()
 
 
 @app.post("/accounts/{account_id}/deposits")
 def create_deposit(account_id: int, data: DepositCreate):
     conn = get_connection()
-    row = conn.execute(
-        "SELECT id, owner, balance FROM accounts where id = ?", (account_id,)
-    ).fetchone()
+    service = WalletService(conn)
 
-    if row is None:
+    try:
+        return service.deposit(account_id, data.amount)
+
+    finally:
         conn.close()
-        raise HTTPException(status_code=404, detail="Account not found")
-
-    conn.execute(
-        "UPDATE accounts SET balance = balance + ? WHERE id = ?",
-        (data.amount, account_id),
-    )
-
-    ret = conn.execute(
-        "SELECT id, owner, balance FROM accounts WHERE id = ?", (account_id,)
-    ).fetchone()
-    conn.commit()
-    conn.close()
-    return dict(ret)
 
 
 @app.post("/transfers")
