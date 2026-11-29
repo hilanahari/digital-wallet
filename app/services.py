@@ -1,0 +1,65 @@
+from app.repositories import AccountRepository, TransactionRepository
+from app.exceptions import (
+    SameAccountError,
+    AccountNotFoundError,
+    InsufficientFundsError,
+)
+
+
+class WalletService:
+    def __init__(self, conn):
+        self.conn = conn
+        self.accounts = AccountRepository(conn)
+        self.transactions = TransactionRepository(conn)
+
+    def open_account(self, owner):
+        account = self.accounts.create(owner)
+        self.conn.commit()
+        return account
+
+    def get_account(self, account_id):
+        account = self.accounts.get(account_id)
+        if account is None:
+            raise AccountNotFoundError("Account not found")
+        return account
+
+    def deposit(self, account_id, amount):
+        try:
+            self.get_account(account_id)
+            self.accounts.change_balance(account_id, amount)
+            self.conn.commit()
+
+        except Exception:
+            self.conn.rollback()
+            raise
+
+        return self.accounts.get(account_id)
+
+    def transfer(self, from_id, to_id, amount):
+        try:
+            if from_id == to_id:
+                raise SameAccountError("Cannot transfer to the same account")
+
+            source = self.accounts.get(from_id)
+            if source is None:
+                raise AccountNotFoundError("Source account not found")
+
+            target = self.accounts.get(to_id)
+            if target is None:
+                raise AccountNotFoundError("Target account not found")
+
+            if source["balance"] < amount:
+                raise InsufficientFundsError("Insufficient funds")
+
+            self.accounts.change_balance(from_id, -amount)
+            self.accounts.change_balance(to_id, amount)
+            self.transactions.add(from_id, to_id, "transfer_out", -amount)
+            self.transactions.add(to_id, from_id, "transfer_in", amount)
+
+            self.conn.commit()
+
+        except Exception:
+            self.conn.rollback()
+            raise
+
+        return self.accounts.get(from_id)
