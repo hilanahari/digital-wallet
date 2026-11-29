@@ -7,6 +7,7 @@ from app.exceptions import (
     SameAccountError,
     InsufficientFundsError,
 )
+from app.services import WalletService
 
 app = FastAPI()
 init_db()
@@ -54,7 +55,7 @@ def create_account(data: AccountCreate):
     conn.commit()
     row = conn.execute(
         "SELECT id, owner, balance FROM accounts WHERE id = ?", (cur.lastrowid,)
-    ).fetchone()  # רק שורה אחת
+    ).fetchone()
     conn.close()
     return dict(row)
 
@@ -98,62 +99,11 @@ def create_deposit(account_id: int, data: DepositCreate):
 
 @app.post("/transfers")
 def create_transfer(data: TransferCreate):
-    if data.from_account_id == data.to_account_id:
-        raise SameAccountError("Cannot transfer to the same account")
-
     conn = get_connection()
+    service = WalletService(conn)
 
     try:
-        from_account_row = conn.execute(
-            "SELECT id, owner, balance FROM accounts where id = ?",
-            (data.from_account_id,),
-        ).fetchone()
-
-        if from_account_row is None:
-            raise AccountNotFoundError("Source account not found")
-
-        to_account_row = conn.execute(
-            "SELECT id, owner, balance FROM accounts where id = ?",
-            (data.to_account_id,),
-        ).fetchone()
-
-        if to_account_row is None:
-            raise AccountNotFoundError("Target account not found")
-
-        if from_account_row["balance"] < data.amount:
-            raise InsufficientFundsError("Insufficient funds")
-
-        conn.execute(
-            "UPDATE accounts SET balance = balance - ? where id = ?",
-            (data.amount, data.from_account_id),
-        )
-        conn.execute(
-            "UPDATE accounts SET balance = balance + ? where id = ?",
-            (data.amount, data.to_account_id),
-        )
-
-        conn.execute(
-            "INSERT INTO transactions (account_id, counterparty_id, type, amount) VALUES (?, ?, 'transfer_out', ?)",
-            (data.from_account_id, data.to_account_id, -data.amount),
-        )
-
-        conn.execute(
-            "INSERT INTO transactions (account_id, counterparty_id, type, amount) VALUES (?, ?, 'transfer_in', ?)",
-            (data.to_account_id, data.from_account_id, data.amount),
-        )
-
-        ret = conn.execute(
-            "SELECT id, owner, balance FROM accounts WHERE id = ?",
-            (data.from_account_id,),
-        ).fetchone()
-
-        conn.commit()
-
-    except Exception:
-        conn.rollback()
-        raise
+        return service.transfer(data.from_account_id, data.to_account_id, data.amount)
 
     finally:
         conn.close()
-
-    return dict(ret)
