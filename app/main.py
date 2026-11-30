@@ -92,3 +92,14 @@ def create_transfer(data: TransferCreate):
 
     finally:
         conn.close()
+
+
+@app.get("/accounts/{account_id}/transactions")
+def get_transactions(account_id: int):
+    conn = get_connection()
+    service = WalletService(conn)
+    try:
+        return service.get_transactions(account_id)
+
+    finally:
+        conn.close()
