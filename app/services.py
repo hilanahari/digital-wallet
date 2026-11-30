@@ -27,6 +27,7 @@ class WalletService:
         try:
             self.get_account(account_id)
             self.accounts.change_balance(account_id, amount)
+            self.transactions.add(account_id, None, "deposit", amount)
             self.conn.commit()
 
         except Exception:
