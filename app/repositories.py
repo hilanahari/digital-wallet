@@ -34,8 +34,10 @@ class TransactionRepository:
             (account_id, counterparty_id, type_, amount),
         )
 
-    
+    def list_for_account(self, account_id):
+        rows = self.conn.execute(
+            "SELECT id, account_id, counterparty_id, type, amount, created_at FROM transactions where account_id = ? ORDER BY id",
+            (account_id,),
+        ).fetchall()
 
-    
-
-    
+        return [dict(row) for row in rows]

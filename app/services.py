@@ -64,3 +64,7 @@ class WalletService:
             raise
 
         return self.accounts.get(from_id)
+
+    def get_transactions(self, account_id):
+        self.get_account(account_id)
+        return self.transactions.list_for_account(account_id)
