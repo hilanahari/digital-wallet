@@ -78,7 +78,9 @@ def test_transfer(two_accounts):
 
 
 def test_transfer_same_account(two_accounts):
-    response = two_accounts.post("/transfers", json={"from_account_id": 1, "to_account_id": 1, "amount": 500})
+    response = two_accounts.post(
+        "/transfers", json={"from_account_id": 1, "to_account_id": 1, "amount": 500}
+    )
     assert response.status_code == 400
     assert response.json() == {"detail": "Cannot transfer to the same account"}
 
@@ -87,7 +89,9 @@ def test_transfer_same_account(two_accounts):
 
 
 def test_transfer_missing_source(two_accounts):
-    response = two_accounts.post("/transfers", json={"from_account_id": 99, "to_account_id": 1, "amount": 500})
+    response = two_accounts.post(
+        "/transfers", json={"from_account_id": 99, "to_account_id": 1, "amount": 500}
+    )
     assert response.status_code == 404
     assert response.json() == {"detail": "Source account not found"}
 
@@ -96,7 +100,9 @@ def test_transfer_missing_source(two_accounts):
 
 
 def test_transfer_missing_target(two_accounts):
-    response = two_accounts.post("/transfers", json={"from_account_id": 1, "to_account_id": 99, "amount": 500})
+    response = two_accounts.post(
+        "/transfers", json={"from_account_id": 1, "to_account_id": 99, "amount": 500}
+    )
     assert response.status_code == 404
     assert response.json() == {"detail": "Target account not found"}
 
@@ -105,7 +111,9 @@ def test_transfer_missing_target(two_accounts):
 
 
 def test_transfer_insufficient_funds(two_accounts):
-    response = two_accounts.post("/transfers", json={"from_account_id": 1, "to_account_id": 2, "amount": 8000})
+    response = two_accounts.post(
+        "/transfers", json={"from_account_id": 1, "to_account_id": 2, "amount": 8000}
+    )
     assert response.status_code == 400
     assert response.json() == {"detail": "Insufficient funds"}
 
@@ -114,4 +122,43 @@ def test_transfer_insufficient_funds(two_accounts):
     assert response_2.json() == {"id": 1, "owner": "Hila", "balance": 5000}
     assert response_3.json() == {"id": 2, "owner": "Dana", "balance": 0}
 
-        
+
+def test_transactions_history(two_accounts):
+    two_accounts.post(
+        "/transfers", json={"from_account_id": 1, "to_account_id": 2, "amount": 3000}
+    )
+    response = two_accounts.get("/accounts/1/transactions")
+
+    data = response.json()
+    summary = [(t["type"], t["amount"], t["counterparty_id"]) for t in data]
+
+    assert response.status_code == 200
+    assert summary == [("deposit", 5000, None), ("transfer_out", -3000, 2)]
+
+
+def test_transactions_empty(client):
+    client.post("/accounts", json={"owner": "Test"})
+    response = client.get("/accounts/1/transactions")
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_transactions_missing_account(client):
+    response = client.get("/accounts/99/transactions")
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Account not found"}
+
+
+def test_transactions_sum_equals_balance(two_accounts):
+    two_accounts.post(
+        "/transfers", json={"from_account_id": 1, "to_account_id": 2, "amount": 3000}
+    )
+
+    response_1 = two_accounts.get("/accounts/1/transactions")
+    data = response_1.json()
+    total = sum([t["amount"] for t in data])
+
+    response_2 = two_accounts.get("/accounts/1")
+
+    assert total == response_2.json()["balance"]
