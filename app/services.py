@@ -1,4 +1,8 @@
-from app.repositories import AccountRepository, TransactionRepository
+from app.repositories import (
+    AccountRepository,
+    TransactionRepository,
+    IdempotencyRepository,
+)
 from app.exceptions import (
     SameAccountError,
     AccountNotFoundError,
@@ -11,6 +15,7 @@ class WalletService:
         self.conn = conn
         self.accounts = AccountRepository(conn)
         self.transactions = TransactionRepository(conn)
+        self.idempotency = IdempotencyRepository(conn)
 
     def open_account(self, owner):
         account = self.accounts.create(owner)
@@ -36,7 +41,12 @@ class WalletService:
 
         return self.accounts.get(account_id)
 
-    def transfer(self, from_id, to_id, amount):
+    def transfer(self, from_id, to_id, amount, idempotency_key=None):
+        if idempotency_key is not None:
+            response = self.idempotency.get(idempotency_key)
+            if response is not None:
+                return response
+
         try:
             if from_id == to_id:
                 raise SameAccountError("Cannot transfer to the same account")
@@ -57,13 +67,18 @@ class WalletService:
             self.transactions.add(from_id, to_id, "transfer_out", -amount)
             self.transactions.add(to_id, from_id, "transfer_in", amount)
 
+            result = self.accounts.get(from_id)
+
+            if idempotency_key is not None:
+                self.idempotency.save(idempotency_key, result)
+
             self.conn.commit()
 
         except Exception:
             self.conn.rollback()
             raise
 
-        return self.accounts.get(from_id)
+        return result
 
     def get_transactions(self, account_id):
         self.get_account(account_id)

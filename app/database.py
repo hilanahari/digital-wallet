@@ -6,8 +6,10 @@ DB_PATH = "wallet.db"
 def get_connection():
     conn = sqlite3.connect(DB_PATH)  # מתחבר לקובץ, ויוצר אותו אם הוא לא קיים
     conn.row_factory = sqlite3.Row  # שלא יוחזר  כ- tuple
-    conn.execute("PRAGMA foreign_keys = ON") # מוודאת שהקשרים שאנו יוצרים בין טבלאות נאכפים בזמן אמת 
-    
+    conn.execute(
+        "PRAGMA foreign_keys = ON"
+    )  # מוודאת שהקשרים שאנו יוצרים בין טבלאות נאכפים בזמן אמת
+
     return conn
 
 
@@ -31,5 +33,14 @@ def init_db():
  	        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             )
     """)
+
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS idempotency_keys(
+            key TEXT NOT NULL PRIMARY KEY,
+            response TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+    """)
+
     conn.commit()  # שומר את השינויים בקובץ בפועל
     conn.close()  # סוגר את החיבור
