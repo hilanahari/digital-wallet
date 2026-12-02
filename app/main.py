@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Header
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, ConfigDict
 from app.database import init_db, get_connection
@@ -83,12 +83,16 @@ def create_deposit(account_id: int, data: DepositCreate):
 
 
 @app.post("/transfers")
-def create_transfer(data: TransferCreate):
+def create_transfer(
+    data: TransferCreate, idempotency_key: str | None = Header(default=None)
+):
     conn = get_connection()
     service = WalletService(conn)
 
     try:
-        return service.transfer(data.from_account_id, data.to_account_id, data.amount)
+        return service.transfer(
+            data.from_account_id, data.to_account_id, data.amount, idempotency_key
+        )
 
     finally:
         conn.close()
