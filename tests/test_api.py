@@ -162,3 +162,42 @@ def test_transactions_sum_equals_balance(two_accounts):
     response_2 = two_accounts.get("/accounts/1")
 
     assert total == response_2.json()["balance"]
+
+
+def test_transfer_same_key_runs_once(two_accounts):
+    response_1 = two_accounts.post(
+        "/transfers",
+        json={"from_account_id": 1, "to_account_id": 2, "amount": 2000},
+        headers={"Idempotency-Key": "abc"},
+    )
+
+    response_2 = two_accounts.post(
+        "/transfers",
+        json={"from_account_id": 1, "to_account_id": 2, "amount": 2000},
+        headers={"Idempotency-Key": "abc"},
+    )
+
+    assert response_1.json() == response_2.json()
+    assert response_2.status_code == 200
+    assert response_2.json() == {"id": 1, "owner": "Hila", "balance": 3000}
+
+    data = two_accounts.get("/accounts/1/transactions").json()
+    outs = [t for t in data if t["type"] == "transfer_out"]
+    assert len(outs) == 1
+
+
+def test_transfer_different_keys_run_twice(two_accounts):
+    response_1 = two_accounts.post(
+        "/transfers",
+        json={"from_account_id": 1, "to_account_id": 2, "amount": 2000},
+        headers={"Idempotency-Key": "abc"},
+    )
+
+    response_2 = two_accounts.post(
+        "/transfers",
+        json={"from_account_id": 1, "to_account_id": 2, "amount": 2000},
+        headers={"Idempotency-Key": "xyz"},
+    )
+
+    assert response_1.json() == {"id": 1, "owner": "Hila", "balance": 3000}
+    assert response_2.json() == {"id": 1, "owner": "Hila", "balance": 1000}
