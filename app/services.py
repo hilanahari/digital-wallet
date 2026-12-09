@@ -59,10 +59,10 @@ class WalletService:
             if target is None:
                 raise AccountNotFoundError("Target account not found")
 
-            if source["balance"] < amount:
+            withdrawn = self.accounts.withdraw(from_id, amount)
+            if not withdrawn:
                 raise InsufficientFundsError("Insufficient funds")
 
-            self.accounts.change_balance(from_id, -amount)
             self.accounts.change_balance(to_id, amount)
             self.transactions.add(from_id, to_id, "transfer_out", -amount)
             self.transactions.add(to_id, from_id, "transfer_in", amount)

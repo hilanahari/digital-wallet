@@ -26,6 +26,13 @@ class AccountRepository:
             (amount, account_id),
         )
 
+    def withdraw(self, account_id, amount):
+        cur = self.conn.execute(
+            "UPDATE accounts SET balance = balance - ? WHERE id = ? AND balance >= ?",
+            (amount, account_id, amount),
+        )
+        return cur.rowcount == 1  # השינוי בוצע
+
 
 class TransactionRepository:
     def __init__(self, conn):
