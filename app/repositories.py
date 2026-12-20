@@ -31,7 +31,7 @@ class AccountRepository:
             "UPDATE accounts SET balance = balance - ? WHERE id = ? AND balance >= ?",
             (amount, account_id, amount),
         )
-        return cur.rowcount == 1  # השינוי בוצע
+        return cur.rowcount == 1 
 
 
 class TransactionRepository:
