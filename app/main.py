@@ -1,11 +1,13 @@
 from fastapi import FastAPI, Request, Header
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, StringConstraints
+from typing import Annotated
 from app.database import init_db, get_connection
 from app.exceptions import (
     AccountNotFoundError,
     SameAccountError,
     InsufficientFundsError,
+    UsernameTakenError,
 )
 from app.services import WalletService
 
@@ -28,6 +30,11 @@ def insufficient_funds_handler(request: Request, exc: InsufficientFundsError):
     return JSONResponse(status_code=400, content={"detail": str(exc)})
 
 
+@app.exception_handler(UsernameTakenError)
+def username_taken_handler(request: Request, exc: UsernameTakenError):
+    return JSONResponse(status_code=409, content={"detail": str(exc)})
+
+
 class AccountCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     owner: str = Field(min_length=1, max_length=50)
@@ -41,6 +48,13 @@ class TransferCreate(BaseModel):
     from_account_id: int = Field(gt=0, strict=True)
     to_account_id: int = Field(gt=0, strict=True)
     amount: int = Field(gt=0, strict=True)
+
+
+class UserCreate(BaseModel):
+    username: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=3, max_length=30)
+    ]
+    password: str = Field(min_length=15, max_length=128)
 
 
 @app.get("/health")
@@ -105,5 +119,15 @@ def get_transactions(account_id: int):
     try:
         return service.get_transactions(account_id)
 
+    finally:
+        conn.close()
+
+
+@app.post("/users", status_code=201)
+def create_user(data: UserCreate):
+    conn = get_connection()
+    service = WalletService(conn)
+    try:
+        return service.register(data.username, data.password)
     finally:
         conn.close()

@@ -12,3 +12,7 @@ class SameAccountError(WalletError):
 
 class InsufficientFundsError(WalletError):
     pass
+
+
+class UsernameTakenError(WalletError):
+    pass

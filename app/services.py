@@ -1,12 +1,18 @@
+import sqlite3
+from app.security import hash_password
+
 from app.repositories import (
     AccountRepository,
     TransactionRepository,
     IdempotencyRepository,
+    UserRepository,
 )
+
 from app.exceptions import (
     SameAccountError,
     AccountNotFoundError,
     InsufficientFundsError,
+    UsernameTakenError,
 )
 
 
@@ -16,6 +22,7 @@ class WalletService:
         self.accounts = AccountRepository(conn)
         self.transactions = TransactionRepository(conn)
         self.idempotency = IdempotencyRepository(conn)
+        self.users = UserRepository(conn)
 
     def open_account(self, owner):
         account = self.accounts.create(owner)
@@ -83,3 +90,16 @@ class WalletService:
     def get_transactions(self, account_id):
         self.get_account(account_id)
         return self.transactions.list_for_account(account_id)
+
+    def register(self, username, password):
+        password_hash = hash_password(password)
+
+        try:
+            user = self.users.create(username, password_hash)
+            self.conn.commit()
+
+        except sqlite3.IntegrityError:
+            self.conn.rollback()
+            raise UsernameTakenError("Username is already taken")
+
+        return user

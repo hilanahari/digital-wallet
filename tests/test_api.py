@@ -221,3 +221,28 @@ def test_concurrent_transfers(two_accounts):
 
     assert two_accounts.get("/accounts/1").json()["balance"] == 2000
     assert two_accounts.get("/accounts/2").json()["balance"] == 3000
+
+
+def test_register(client):
+    response = client.post(
+        "/users", json={"username": "hila", "password": "gdfnjgfdsg4434fdfdf3"}
+    )
+    assert response.status_code == 201
+    assert response.json() == {"id": 1, "username": "hila"}
+
+
+def test_register_duplicate_username(client):
+    client.post("/users", json={"username": "hila", "password": "gdfnjgfdsg4434fdfdf3"})
+    response = client.post(
+        "/users", json={"username": "hila", "password": "gdfnjgfds34344434fdfdf3"}
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Username is already taken"}
+
+
+def test_register_strips_username(client):
+    response = client.post(
+        "/users", json={"username": "  hila  ", "password": "gdfnjgfdsg4434fdfdf3"}
+    )
+    assert response.json() == {"id": 1, "username": "hila"}
