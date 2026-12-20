@@ -2,6 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 from app.main import app
 from app import database
+from concurrent.futures import ThreadPoolExecutor
 
 
 @pytest.fixture
@@ -201,3 +202,22 @@ def test_transfer_different_keys_run_twice(two_accounts):
 
     assert response_1.json() == {"id": 1, "owner": "Hila", "balance": 3000}
     assert response_2.json() == {"id": 1, "owner": "Hila", "balance": 1000}
+
+
+def test_concurrent_transfers(two_accounts):
+    def send():
+        return two_accounts.post(
+            "/transfers",
+            json={"from_account_id": 1, "to_account_id": 2, "amount": 3000},
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(send) for _ in range(2)]
+        responses = [f.result() for f in futures]
+
+    statuses = sorted(r.status_code for r in responses)
+
+    assert statuses == [200, 400]
+
+    assert two_accounts.get("/accounts/1").json()["balance"] == 2000
+    assert two_accounts.get("/accounts/2").json()["balance"] == 3000
