@@ -1,2 +1,5 @@
 fastapi[standard]
 pytest
+pwdlib[argon2]
+pyjwt
+python-dotenv

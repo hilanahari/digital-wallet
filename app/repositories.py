@@ -31,7 +31,7 @@ class AccountRepository:
             "UPDATE accounts SET balance = balance - ? WHERE id = ? AND balance >= ?",
             (amount, account_id, amount),
         )
-        return cur.rowcount == 1 
+        return cur.rowcount == 1
 
 
 class TransactionRepository:
@@ -78,3 +78,26 @@ class IdempotencyRepository:
                 txt,
             ),
         )
+
+
+class UserRepository:
+    def __init__(self, conn):
+        self.conn = conn
+
+    def create(self, username, password_hash):
+        cur = self.conn.execute(
+            "INSERT INTO users (username, password_hash) VALUES (?,?)",
+            (username, password_hash),
+        )
+        return {"id": cur.lastrowid, "username": username}
+
+    def get_by_username(self, username):
+        row = self.conn.execute(
+            "SELECT id, username, password_hash FROM users WHERE username = ?",
+            (username,),
+        ).fetchone()
+
+        if row is None:
+            return None
+
+        return dict(row)

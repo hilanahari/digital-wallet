@@ -42,5 +42,14 @@ def init_db():
             )
     """)
 
-    conn.commit()  # שומר את השינויים בקובץ בפועל
-    conn.close()  # סוגר את החיבור
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS users(
+            id INTEGER PRIMARY KEY,
+            username TEXT NOT NULL UNIQUE,
+            password_hash TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+    """)
+
+    conn.commit()
+    conn.close()

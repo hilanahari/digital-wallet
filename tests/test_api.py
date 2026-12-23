@@ -3,6 +3,8 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app import database
 from concurrent.futures import ThreadPoolExecutor
+from app.security import SECRET_KEY, ALGORITHM
+import jwt
 
 
 @pytest.fixture
@@ -221,3 +223,64 @@ def test_concurrent_transfers(two_accounts):
 
     assert two_accounts.get("/accounts/1").json()["balance"] == 2000
     assert two_accounts.get("/accounts/2").json()["balance"] == 3000
+
+
+def test_register(client):
+    response = client.post(
+        "/users", json={"username": "hila", "password": "gdfnjgfdsg4434fdfdf3"}
+    )
+    assert response.status_code == 201
+    assert response.json() == {"id": 1, "username": "hila"}
+
+
+def test_register_duplicate_username(client):
+    client.post("/users", json={"username": "hila", "password": "gdfnjgfdsg4434fdfdf3"})
+    response = client.post(
+        "/users", json={"username": "hila", "password": "gdfnjgfds34344434fdfdf3"}
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Username is already taken"}
+
+
+def test_register_strips_username(client):
+    response = client.post(
+        "/users", json={"username": "  hila  ", "password": "gdfnjgfdsg4434fdfdf3"}
+    )
+    assert response.json() == {"id": 1, "username": "hila"}
+
+
+def test_login(client):
+    client.post("/users", json={"username": "hila", "password": "gdfnjgfdsg4434fdfdf3"})
+
+    response = client.post(
+        "/login", json={"username": "hila", "password": "gdfnjgfdsg4434fdfdf3"}
+    )
+
+    assert response.status_code == 200
+
+    token_encoded = response.json()["access_token"]
+    token_decoded = jwt.decode(token_encoded, SECRET_KEY, algorithms=[ALGORITHM])
+
+    assert response.json()["token_type"] == "bearer"
+    assert token_decoded["sub"] == "1"
+
+
+def test_login_wrong_password(client):
+    client.post("/users", json={"username": "hila", "password": "gdfnjgfdsg4434fdfdf3"})
+
+    response = client.post(
+        "/login", json={"username": "hila", "password": "gdfnjgfdss4434fdfdf3"}
+    )
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Invalid username or password"}
+
+
+def test_login_unknown_user(client):
+    response = client.post(
+        "/login", json={"username": "hila", "password": "gdfnjgfdss4434fdfdf3"}
+    )
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Invalid username or password"}
