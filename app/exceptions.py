@@ -16,3 +16,7 @@ class InsufficientFundsError(WalletError):
 
 class UsernameTakenError(WalletError):
     pass
+
+
+class InvalidCredentialsError(WalletError):
+    pass

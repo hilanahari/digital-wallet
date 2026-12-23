@@ -8,6 +8,7 @@ from app.exceptions import (
     SameAccountError,
     InsufficientFundsError,
     UsernameTakenError,
+    InvalidCredentialsError,
 )
 from app.services import WalletService
 
@@ -35,6 +36,11 @@ def username_taken_handler(request: Request, exc: UsernameTakenError):
     return JSONResponse(status_code=409, content={"detail": str(exc)})
 
 
+@app.exception_handler(InvalidCredentialsError)
+def invalid_credentials_handler(request: Request, exc: InvalidCredentialsError):
+    return JSONResponse(status_code=401, content={"detail": str(exc)})
+
+
 class AccountCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     owner: str = Field(min_length=1, max_length=50)
@@ -55,6 +61,13 @@ class UserCreate(BaseModel):
         str, StringConstraints(strip_whitespace=True, min_length=3, max_length=30)
     ]
     password: str = Field(min_length=15, max_length=128)
+
+
+class LoginRequest(BaseModel):
+    username: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=3, max_length=30)
+    ]
+    password: str
 
 
 @app.get("/health")
@@ -129,5 +142,19 @@ def create_user(data: UserCreate):
     service = WalletService(conn)
     try:
         return service.register(data.username, data.password)
+    finally:
+        conn.close()
+
+
+@app.post("/login")
+def user_login(data: LoginRequest):
+    conn = get_connection()
+    service = WalletService(conn)
+    try:
+        return {
+            "access_token": service.login(data.username, data.password),
+            "token_type": "bearer",
+        }
+
     finally:
         conn.close()

@@ -13,7 +13,10 @@ from app.exceptions import (
     AccountNotFoundError,
     InsufficientFundsError,
     UsernameTakenError,
+    InvalidCredentialsError,
 )
+
+from app.security import verify_password, create_access_token
 
 
 class WalletService:
@@ -103,3 +106,11 @@ class WalletService:
             raise UsernameTakenError("Username is already taken")
 
         return user
+
+    def login(self, username, password):
+        user = self.users.get_by_username(username)
+
+        if user is None or not verify_password(password, user["password_hash"]):
+            raise InvalidCredentialsError("Invalid username or password")
+
+        return create_access_token(user["id"])
