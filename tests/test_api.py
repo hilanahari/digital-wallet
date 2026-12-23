@@ -22,6 +22,18 @@ def two_accounts(client):
     return client
 
 
+@pytest.fixture
+def auth_headers(client):
+    client.post("/users", json={"username": "hila", "password": "gdfnjgfdsg4434fdfdf3"})
+    login = client.post(
+        "/login", json={"username": "hila", "password": "gdfnjgfdsg4434fdfdf3"}
+    )
+
+    token = login.json()["access_token"]
+
+    return {"Authorization": f"Bearer {token}"}
+
+
 def test_health(client):
     response = client.get("/health")
     assert response.status_code == 200
@@ -284,3 +296,24 @@ def test_login_unknown_user(client):
 
     assert response.status_code == 401
     assert response.json() == {"detail": "Invalid username or password"}
+
+
+def test_me(client, auth_headers):
+    response = client.get("/me", headers=auth_headers)
+
+    assert response.status_code == 200
+    assert response.json() == {"id": 1}
+
+
+def test_me_without_token(client):
+    response = client.get("/me")
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Not authenticated"}
+
+
+def test_me_invalid_token(client):
+    response = client.get("/me", headers={"Authorization": "Bearer not-a-real-token"})
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Could not validate credentials"}

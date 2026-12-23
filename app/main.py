@@ -1,5 +1,6 @@
-from fastapi import FastAPI, Request, Header
+from fastapi import FastAPI, Request, Header, Depends
 from fastapi.responses import JSONResponse
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field, ConfigDict, StringConstraints
 from typing import Annotated
 from app.database import init_db, get_connection
@@ -9,8 +10,10 @@ from app.exceptions import (
     InsufficientFundsError,
     UsernameTakenError,
     InvalidCredentialsError,
+    NotAuthenticatedError,
 )
 from app.services import WalletService
+from app.security import decode_access_token
 
 app = FastAPI()
 init_db()
@@ -41,6 +44,11 @@ def invalid_credentials_handler(request: Request, exc: InvalidCredentialsError):
     return JSONResponse(status_code=401, content={"detail": str(exc)})
 
 
+@app.exception_handler(NotAuthenticatedError)
+def not_authenticated_handler(request: Request, exc: InvalidCredentialsError):
+    return JSONResponse(status_code=401, content={"detail": str(exc)})
+
+
 class AccountCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     owner: str = Field(min_length=1, max_length=50)
@@ -68,6 +76,18 @@ class LoginRequest(BaseModel):
         str, StringConstraints(strip_whitespace=True, min_length=3, max_length=30)
     ]
     password: str
+
+
+bearer = HTTPBearer(auto_error=False)
+
+
+def get_current_user_id(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+):
+    if credentials is None:
+        raise NotAuthenticatedError("Not authenticated")
+
+    return decode_access_token(credentials.credentials)
 
 
 @app.get("/health")
@@ -158,3 +178,9 @@ def user_login(data: LoginRequest):
 
     finally:
         conn.close()
+
+
+@app.get("/me")
+def me(user_id: int = Depends(get_current_user_id)):
+    return {"id": user_id}
+

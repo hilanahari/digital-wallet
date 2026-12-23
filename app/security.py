@@ -5,6 +5,8 @@ from datetime import datetime, timedelta, timezone
 import jwt
 from dotenv import load_dotenv
 
+from app.exceptions import NotAuthenticatedError
+
 load_dotenv()
 
 SECRET_KEY = os.environ["SECRET_KEY"]
@@ -26,3 +28,13 @@ def create_access_token(user_id):
     expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     payload = {"sub": str(user_id), "exp": expire}
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def decode_access_token(token):
+    try:
+        decoded = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+
+    except jwt.InvalidTokenError:
+        raise NotAuthenticatedError("Could not validate credentials")
+
+    return int(decoded["sub"])
