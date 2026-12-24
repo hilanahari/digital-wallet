@@ -331,3 +331,41 @@ def test_me_invalid_token(client):
 
     assert response.status_code == 401
     assert response.json() == {"detail": "Could not validate credentials"}
+
+
+def login_as(client, username):
+    client.post(
+        "/users", json={"username": username, "password": "gdfnjgfdsg4434fdfdf3"}
+    )
+    login = client.post(
+        "/login", json={"username": username, "password": "gdfnjgfdsg4434fdfdf3"}
+    )
+
+    token = login.json()["access_token"]
+
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_other_user_cannot_view_account(two_accounts):
+    yossi = login_as(two_accounts, "yossi")
+
+    response = two_accounts.get("/accounts/1", headers=yossi)
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Account not found"}
+
+
+def test_other_user_cannot_transfer_from_account(two_accounts):
+    yossi = login_as(two_accounts, "yossi")
+
+    response = two_accounts.post(
+        "/transfers",
+        json={"from_account_id": 1, "to_account_id": 2, "amount": 1000},
+        headers=yossi,
+    )
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Source account not found"}
+
+    balance = two_accounts.get("/accounts/1").json()["balance"]
+    assert balance == 5000
