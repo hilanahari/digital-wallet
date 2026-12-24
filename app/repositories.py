@@ -15,8 +15,10 @@ class AccountRepository:
 
         return dict(row)
 
-    def create(self, owner):
-        cur = self.conn.execute("INSERT INTO accounts (owner) VALUES (?)", (owner,))
+    def create(self, owner, user_id):
+        cur = self.conn.execute(
+            "INSERT INTO accounts (owner, user_id) VALUES (?, ?)", (owner, user_id)
+        )
 
         return self.get(cur.lastrowid)
 
@@ -32,6 +34,17 @@ class AccountRepository:
             (amount, account_id, amount),
         )
         return cur.rowcount == 1
+
+    def get_for_user(self, account_id, user_id):
+        row = self.conn.execute(
+            "SELECT id, owner, balance FROM accounts WHERE id = ? AND user_id = ?",
+            (account_id, user_id),
+        ).fetchone()
+
+        if row is None:
+            return None
+
+        return dict(row)
 
 
 class TransactionRepository:
