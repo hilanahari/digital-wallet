@@ -19,6 +19,7 @@ A REST API for a digital wallet, built with FastAPI and SQLite. Users can open a
 - **pwdlib** (Argon2) for password hashing
 - **PyJWT** for access tokens
 - **pytest** for tests
+- **Docker**
 
 ## Design decisions
 
@@ -86,6 +87,19 @@ fastapi dev app/main.py
 ```
 
 Open http://127.0.0.1:8000/docs for the interactive API docs.
+
+## Run with Docker
+
+Create the `.env` file as described in step 3 above, then:
+
+```bash
+docker build -t digital-wallet .
+docker run -p 8000:8000 --env-file .env digital-wallet
+```
+
+Open http://localhost:8000/docs.
+
+The secret key is passed at runtime with `--env-file` and is not stored in the image. The SQLite database lives inside the container, so its data is lost when the container is removed.
 
 ## API
 

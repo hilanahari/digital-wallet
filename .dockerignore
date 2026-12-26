@@ -1,0 +1,6 @@
+venv/
+.env
+wallet.db
+__pycache__/
+.pytest_cache/
+.git/
