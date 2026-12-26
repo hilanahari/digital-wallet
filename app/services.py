@@ -27,20 +27,20 @@ class WalletService:
         self.idempotency = IdempotencyRepository(conn)
         self.users = UserRepository(conn)
 
-    def open_account(self, owner):
-        account = self.accounts.create(owner)
+    def open_account(self, owner, user_id):
+        account = self.accounts.create(owner, user_id)
         self.conn.commit()
         return account
 
-    def get_account(self, account_id):
-        account = self.accounts.get(account_id)
+    def get_account(self, account_id, user_id):
+        account = self.accounts.get_for_user(account_id, user_id)
         if account is None:
             raise AccountNotFoundError("Account not found")
         return account
 
-    def deposit(self, account_id, amount):
+    def deposit(self, account_id, amount, user_id):
         try:
-            self.get_account(account_id)
+            self.get_account(account_id, user_id)
             self.accounts.change_balance(account_id, amount)
             self.transactions.add(account_id, None, "deposit", amount)
             self.conn.commit()
@@ -51,8 +51,9 @@ class WalletService:
 
         return self.accounts.get(account_id)
 
-    def transfer(self, from_id, to_id, amount, idempotency_key=None):
+    def transfer(self, from_id, to_id, amount, user_id, idempotency_key=None):
         if idempotency_key is not None:
+            idempotency_key = f"{user_id}:{idempotency_key}"
             response = self.idempotency.get(idempotency_key)
             if response is not None:
                 return response
@@ -61,7 +62,7 @@ class WalletService:
             if from_id == to_id:
                 raise SameAccountError("Cannot transfer to the same account")
 
-            source = self.accounts.get(from_id)
+            source = self.accounts.get_for_user(from_id, user_id)
             if source is None:
                 raise AccountNotFoundError("Source account not found")
 
@@ -90,8 +91,8 @@ class WalletService:
 
         return result
 
-    def get_transactions(self, account_id):
-        self.get_account(account_id)
+    def get_transactions(self, account_id, user_id):
+        self.get_account(account_id, user_id)
         return self.transactions.list_for_account(account_id)
 
     def register(self, username, password):

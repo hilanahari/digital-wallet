@@ -15,10 +15,36 @@ def client(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def two_accounts(client):
-    client.post("/accounts", json={"owner": "Hila"})
-    client.post("/accounts", json={"owner": "Dana"})
-    client.post("/accounts/1/deposits", json={"amount": 5000})
+def two_accounts(auth_client):
+    auth_client.post("/accounts", json={"owner": "Hila"})
+    auth_client.post("/accounts", json={"owner": "Dana"})
+    auth_client.post("/accounts/1/deposits", json={"amount": 5000})
+    return auth_client
+
+
+@pytest.fixture
+def auth_headers(client):
+    client.post("/users", json={"username": "hila", "password": "gdfnjgfdsg4434fdfdf3"})
+    login = client.post(
+        "/login", json={"username": "hila", "password": "gdfnjgfdsg4434fdfdf3"}
+    )
+
+    token = login.json()["access_token"]
+
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
+def auth_client(client):
+    client.post("/users", json={"username": "hila", "password": "gdfnjgfdsg4434fdfdf3"})
+    login = client.post(
+        "/login", json={"username": "hila", "password": "gdfnjgfdsg4434fdfdf3"}
+    )
+
+    token = login.json()["access_token"]
+
+    client.headers["Authorization"] = f"Bearer {token}"
+
     return client
 
 
@@ -28,43 +54,43 @@ def test_health(client):
     assert response.json() == {"status": "ok"}
 
 
-def test_create_account(client):
-    response = client.post("/accounts", json={"owner": "Hila"})
+def test_create_account(auth_client):
+    response = auth_client.post("/accounts", json={"owner": "Hila"})
     assert response.status_code == 201
     assert response.json() == {"id": 1, "owner": "Hila", "balance": 0}
 
 
-def test_get_account(client):
-    client.post("/accounts", json={"owner": "Hila"})
+def test_get_account(auth_client):
+    auth_client.post("/accounts", json={"owner": "Hila"})
 
-    response = client.get("/accounts/1")
+    response = auth_client.get("/accounts/1")
     assert response.status_code == 200
     assert response.json() == {"id": 1, "owner": "Hila", "balance": 0}
 
 
-def test_get_missing_account(client):
-    response = client.get("/accounts/99")
+def test_get_missing_account(auth_client):
+    response = auth_client.get("/accounts/99")
     assert response.status_code == 404
     assert response.json() == {"detail": "Account not found"}
 
 
-def test_deposit(client):
-    client.post("/accounts", json={"owner": "Hila"})
-    response = client.post("/accounts/1/deposits", json={"amount": 5000})
+def test_deposit(auth_client):
+    auth_client.post("/accounts", json={"owner": "Hila"})
+    response = auth_client.post("/accounts/1/deposits", json={"amount": 5000})
     assert response.status_code == 200
     assert response.json() == {"id": 1, "owner": "Hila", "balance": 5000}
 
 
-def test_deposit_negative_amount(client):
-    client.post("/accounts", json={"owner": "Hila"})
-    response = client.post("/accounts/1/deposits", json={"amount": -500})
+def test_deposit_negative_amount(auth_client):
+    auth_client.post("/accounts", json={"owner": "Hila"})
+    response = auth_client.post("/accounts/1/deposits", json={"amount": -500})
     assert response.status_code == 422
     assert response.json()["detail"][0]["type"] == "greater_than"
 
 
-def test_deposit_missing_account(client):
-    client.post("/accounts", json={"owner": "Hila"})
-    response = client.post("/accounts/99/deposits", json={"amount": 5000})
+def test_deposit_missing_account(auth_client):
+    auth_client.post("/accounts", json={"owner": "Hila"})
+    response = auth_client.post("/accounts/99/deposits", json={"amount": 5000})
     assert response.status_code == 404
     assert response.json() == {"detail": "Account not found"}
 
@@ -139,16 +165,16 @@ def test_transactions_history(two_accounts):
     assert summary == [("deposit", 5000, None), ("transfer_out", -3000, 2)]
 
 
-def test_transactions_empty(client):
-    client.post("/accounts", json={"owner": "Test"})
-    response = client.get("/accounts/1/transactions")
+def test_transactions_empty(auth_client):
+    auth_client.post("/accounts", json={"owner": "Test"})
+    response = auth_client.get("/accounts/1/transactions")
 
     assert response.status_code == 200
     assert response.json() == []
 
 
-def test_transactions_missing_account(client):
-    response = client.get("/accounts/99/transactions")
+def test_transactions_missing_account(auth_client):
+    response = auth_client.get("/accounts/99/transactions")
     assert response.status_code == 404
     assert response.json() == {"detail": "Account not found"}
 
@@ -284,3 +310,83 @@ def test_login_unknown_user(client):
 
     assert response.status_code == 401
     assert response.json() == {"detail": "Invalid username or password"}
+
+
+def test_me(client, auth_headers):
+    response = client.get("/me", headers=auth_headers)
+
+    assert response.status_code == 200
+    assert response.json() == {"id": 1}
+
+
+def test_me_without_token(client):
+    response = client.get("/me")
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Not authenticated"}
+
+
+def test_me_invalid_token(client):
+    response = client.get("/me", headers={"Authorization": "Bearer not-a-real-token"})
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Could not validate credentials"}
+
+
+def login_as(client, username):
+    client.post(
+        "/users", json={"username": username, "password": "gdfnjgfdsg4434fdfdf3"}
+    )
+    login = client.post(
+        "/login", json={"username": username, "password": "gdfnjgfdsg4434fdfdf3"}
+    )
+
+    token = login.json()["access_token"]
+
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_other_user_cannot_view_account(two_accounts):
+    yossi = login_as(two_accounts, "yossi")
+
+    response = two_accounts.get("/accounts/1", headers=yossi)
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Account not found"}
+
+
+def test_other_user_cannot_transfer_from_account(two_accounts):
+    yossi = login_as(two_accounts, "yossi")
+
+    response = two_accounts.post(
+        "/transfers",
+        json={"from_account_id": 1, "to_account_id": 2, "amount": 1000},
+        headers=yossi,
+    )
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Source account not found"}
+
+    balance = two_accounts.get("/accounts/1").json()["balance"]
+    assert balance == 5000
+
+
+def test_idempotency_key_is_per_user(two_accounts):
+    yossi = login_as(two_accounts, "yossi")
+    two_accounts.post("/accounts", json={"owner": "Yossi"}, headers=yossi)
+    two_accounts.post("/accounts/3/deposits", json={"amount": 1000}, headers=yossi)
+
+    two_accounts.post(
+        "/transfers",
+        json={"from_account_id": 1, "to_account_id": 2, "amount": 2000},
+        headers={"Idempotency-Key": "abc"},
+    )
+
+    response = two_accounts.post(
+        "/transfers",
+        json={"from_account_id": 3, "to_account_id": 1, "amount": 200},
+        headers={**yossi, "Idempotency-Key": "abc"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"id": 3, "owner": "Yossi", "balance": 800}

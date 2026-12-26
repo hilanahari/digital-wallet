@@ -1,5 +1,6 @@
-from fastapi import FastAPI, Request, Header
+from fastapi import FastAPI, Request, Header, Depends
 from fastapi.responses import JSONResponse
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field, ConfigDict, StringConstraints
 from typing import Annotated
 from app.database import init_db, get_connection
@@ -9,8 +10,10 @@ from app.exceptions import (
     InsufficientFundsError,
     UsernameTakenError,
     InvalidCredentialsError,
+    NotAuthenticatedError,
 )
 from app.services import WalletService
+from app.security import decode_access_token
 
 app = FastAPI()
 init_db()
@@ -38,6 +41,11 @@ def username_taken_handler(request: Request, exc: UsernameTakenError):
 
 @app.exception_handler(InvalidCredentialsError)
 def invalid_credentials_handler(request: Request, exc: InvalidCredentialsError):
+    return JSONResponse(status_code=401, content={"detail": str(exc)})
+
+
+@app.exception_handler(NotAuthenticatedError)
+def not_authenticated_handler(request: Request, exc: InvalidCredentialsError):
     return JSONResponse(status_code=401, content={"detail": str(exc)})
 
 
@@ -70,40 +78,54 @@ class LoginRequest(BaseModel):
     password: str
 
 
+bearer = HTTPBearer(auto_error=False)
+
+
+def get_current_user_id(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+):
+    if credentials is None:
+        raise NotAuthenticatedError("Not authenticated")
+
+    return decode_access_token(credentials.credentials)
+
+
 @app.get("/health")
 def health_check():
     return {"status": "ok"}
 
 
 @app.post("/accounts", status_code=201)
-def create_account(data: AccountCreate):
+def create_account(data: AccountCreate, user_id: int = Depends(get_current_user_id)):
     conn = get_connection()
     service = WalletService(conn)
     try:
-        return service.open_account(data.owner)
+        return service.open_account(data.owner, user_id)
     finally:
         conn.close()
 
 
 @app.get("/accounts/{account_id}")
-def get_account(account_id: int):
+def get_account(account_id: int, user_id: int = Depends(get_current_user_id)):
     conn = get_connection()
     service = WalletService(conn)
 
     try:
-        return service.get_account(account_id)
+        return service.get_account(account_id, user_id)
 
     finally:
         conn.close()
 
 
 @app.post("/accounts/{account_id}/deposits")
-def create_deposit(account_id: int, data: DepositCreate):
+def create_deposit(
+    account_id: int, data: DepositCreate, user_id: int = Depends(get_current_user_id)
+):
     conn = get_connection()
     service = WalletService(conn)
 
     try:
-        return service.deposit(account_id, data.amount)
+        return service.deposit(account_id, data.amount, user_id)
 
     finally:
         conn.close()
@@ -111,14 +133,20 @@ def create_deposit(account_id: int, data: DepositCreate):
 
 @app.post("/transfers")
 def create_transfer(
-    data: TransferCreate, idempotency_key: str | None = Header(default=None)
+    data: TransferCreate,
+    idempotency_key: str | None = Header(default=None),
+    user_id: int = Depends(get_current_user_id),
 ):
     conn = get_connection()
     service = WalletService(conn)
 
     try:
         return service.transfer(
-            data.from_account_id, data.to_account_id, data.amount, idempotency_key
+            data.from_account_id,
+            data.to_account_id,
+            data.amount,
+            user_id=user_id,
+            idempotency_key=idempotency_key,
         )
 
     finally:
@@ -126,11 +154,11 @@ def create_transfer(
 
 
 @app.get("/accounts/{account_id}/transactions")
-def get_transactions(account_id: int):
+def get_transactions(account_id: int, user_id: int = Depends(get_current_user_id)):
     conn = get_connection()
     service = WalletService(conn)
     try:
-        return service.get_transactions(account_id)
+        return service.get_transactions(account_id, user_id)
 
     finally:
         conn.close()
@@ -158,3 +186,8 @@ def user_login(data: LoginRequest):
 
     finally:
         conn.close()
+
+
+@app.get("/me")
+def me(user_id: int = Depends(get_current_user_id)):
+    return {"id": user_id}
