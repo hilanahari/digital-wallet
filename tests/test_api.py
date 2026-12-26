@@ -369,3 +369,24 @@ def test_other_user_cannot_transfer_from_account(two_accounts):
 
     balance = two_accounts.get("/accounts/1").json()["balance"]
     assert balance == 5000
+
+
+def test_idempotency_key_is_per_user(two_accounts):
+    yossi = login_as(two_accounts, "yossi")
+    two_accounts.post("/accounts", json={"owner": "Yossi"}, headers=yossi)
+    two_accounts.post("/accounts/3/deposits", json={"amount": 1000}, headers=yossi)
+
+    two_accounts.post(
+        "/transfers",
+        json={"from_account_id": 1, "to_account_id": 2, "amount": 2000},
+        headers={"Idempotency-Key": "abc"},
+    )
+
+    response = two_accounts.post(
+        "/transfers",
+        json={"from_account_id": 3, "to_account_id": 1, "amount": 200},
+        headers={**yossi, "Idempotency-Key": "abc"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"id": 3, "owner": "Yossi", "balance": 800}
