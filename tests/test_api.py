@@ -431,3 +431,22 @@ def test_idempotency_key_reused_with_different_amount(two_accounts):
 
     balance = two_accounts.get("/accounts/1").json()["balance"]
     assert balance == 4000
+
+
+def test_concurrent_same_key_when_balance_covers_one_transfer(two_accounts):
+    def send():
+        return two_accounts.post(
+            "/transfers",
+            json={"from_account_id": 1, "to_account_id": 2, "amount": 5000},
+            headers={"Idempotency-Key": "k1"},
+        )
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futures = [pool.submit(send) for _ in range(4)]
+        responses = [f.result() for f in futures]
+
+    assert [r.status_code for r in responses] == [200, 200, 200, 200]
+    assert all(r.json() == responses[0].json() for r in responses)
+
+    balance = two_accounts.get("/accounts/1").json()["balance"]
+    assert balance == 0

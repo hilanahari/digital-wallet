@@ -9,7 +9,7 @@ A REST API for a digital wallet, built with FastAPI and SQLite. Users can open a
 - Deposits and transfers between accounts, with a full transaction history
 - Idempotent transfers: a retried request with the same `Idempotency-Key` is executed only once
 - Safe under concurrent requests: two simultaneous transfers can never overdraw an account
-- 31 automated tests
+- 34 automated tests
 
 ## Tech stack
 
@@ -123,8 +123,9 @@ Authorization: Bearer <access_token>
 
 ## Running tests
 
-```bash
 Create the `.env` file first (step 3 of Getting started). The app reads `SECRET_KEY` when it starts, so the tests fail without it.
+
+```bash
 pytest
 ```
 

@@ -100,20 +100,12 @@ class WalletService:
 
             self.conn.commit()
 
-        except sqlite3.IntegrityError:
+        except Exception:
             self.conn.rollback()
             if idempotency_key is not None:
                 response = self._stored_response(idempotency_key, request)
                 if response is not None:
                     return response
-            raise
-
-        except Exception:
-            self.conn.rollback()
-            raise
-
-        except Exception:
-            self.conn.rollback()
             raise
 
         return result
