@@ -35,6 +35,7 @@ def init_db():
     conn.execute("""
         CREATE TABLE IF NOT EXISTS idempotency_keys(
             key TEXT NOT NULL PRIMARY KEY,
+            request TEXT NOT NULL, 
             response TEXT NOT NULL,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             )

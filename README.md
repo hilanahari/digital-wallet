@@ -124,6 +124,7 @@ Authorization: Bearer <access_token>
 ## Running tests
 
 ```bash
+Create the `.env` file first (step 3 of Getting started). The app reads `SECRET_KEY` when it starts, so the tests fail without it.
 pytest
 ```
 

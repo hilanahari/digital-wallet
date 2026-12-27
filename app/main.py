@@ -11,6 +11,7 @@ from app.exceptions import (
     UsernameTakenError,
     InvalidCredentialsError,
     NotAuthenticatedError,
+    IdempotencyKeyMismatchError,
 )
 from app.services import WalletService
 from app.security import decode_access_token
@@ -47,6 +48,11 @@ def invalid_credentials_handler(request: Request, exc: InvalidCredentialsError):
 @app.exception_handler(NotAuthenticatedError)
 def not_authenticated_handler(request: Request, exc: InvalidCredentialsError):
     return JSONResponse(status_code=401, content={"detail": str(exc)})
+
+
+@app.exception_handler(IdempotencyKeyMismatchError)
+def idempotency_mismatch_handler(request: Request, exc: IdempotencyKeyMismatchError):
+    return JSONResponse(status_code=422, content={"detail": str(exc)})
 
 
 class AccountCreate(BaseModel):
