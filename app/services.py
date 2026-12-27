@@ -14,6 +14,7 @@ from app.exceptions import (
     InsufficientFundsError,
     UsernameTakenError,
     InvalidCredentialsError,
+    IdempotencyKeyMismatchError,
 )
 
 from app.security import verify_password, create_access_token
@@ -51,10 +52,24 @@ class WalletService:
 
         return self.accounts.get(account_id)
 
+    def _stored_response(self, idempotency_key, request):
+        stored = self.idempotency.get(idempotency_key)
+        if stored is None:
+            return None
+        if stored["request"] != request:
+            raise IdempotencyKeyMismatchError(
+                "Idempotency-Key was already used with a different request"
+            )
+        return stored["response"]
+
     def transfer(self, from_id, to_id, amount, user_id, idempotency_key=None):
+        request = {"from_account_id": from_id, "to_account_id": to_id, "amount": amount}
+
         if idempotency_key is not None:
             idempotency_key = f"{user_id}:{idempotency_key}"
-            response = self.idempotency.get(idempotency_key)
+
+        if idempotency_key is not None:
+            response = self._stored_response(idempotency_key, request)
             if response is not None:
                 return response
 
@@ -81,9 +96,21 @@ class WalletService:
             result = self.accounts.get(from_id)
 
             if idempotency_key is not None:
-                self.idempotency.save(idempotency_key, result)
+                self.idempotency.save(idempotency_key, request, result)
 
             self.conn.commit()
+
+        except sqlite3.IntegrityError:
+            self.conn.rollback()
+            if idempotency_key is not None:
+                response = self._stored_response(idempotency_key, request)
+                if response is not None:
+                    return response
+            raise
+
+        except Exception:
+            self.conn.rollback()
+            raise
 
         except Exception:
             self.conn.rollback()

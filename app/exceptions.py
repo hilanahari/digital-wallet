@@ -21,6 +21,10 @@ class UsernameTakenError(WalletError):
 class InvalidCredentialsError(WalletError):
     pass
 
+
 class NotAuthenticatedError(WalletError):
     pass
 
+
+class IdempotencyKeyMismatchError(WalletError):
+    pass

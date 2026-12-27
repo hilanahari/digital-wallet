@@ -72,24 +72,22 @@ class IdempotencyRepository:
 
     def get(self, key):
         row = self.conn.execute(
-            "SELECT response FROM idempotency_keys where key = ?",
+            "SELECT request, response FROM idempotency_keys where key = ?",
             (key,),
         ).fetchone()
 
         if row is None:
             return None
 
-        return json.loads(row["response"])
+        return {
+            "request": json.loads(row["request"]),
+            "response": json.loads(row["response"]),
+        }
 
-    def save(self, key, response):
-        txt = json.dumps(response)
-
+    def save(self, key, request, response):
         self.conn.execute(
-            "INSERT INTO idempotency_keys (key, response) VALUES (?,?)",
-            (
-                key,
-                txt,
-            ),
+            "INSERT INTO idempotency_keys (key, request, response) VALUES (?, ?, ?)",
+            (key, json.dumps(request), json.dumps(response)),
         )
 
 
